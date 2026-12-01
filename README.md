@@ -27,5 +27,10 @@ A simple to-do list web page for the Senior Capstone Project.
 * **v2.1 — 删除与恢复**：点击任务前的圆圈将其删除并移入 Trash 回收站；在回收站再次点击圆圈即可恢复。
 * **v2.2 — 交互打磨**：删除 / 恢复统一由任务前的圆圈触发，改用兼容性更好的内联事件写法，清理旧缓存数据，并完善本 README。
 
-## 
+## Tech stack · 技术栈
+
+* **HTML5** — 页面结构（表单、任务列表、分组标题）
+* **CSS3** — 暖纸色极简样式、卡片布局、优先级配色与响应式适配
+* **JavaScript (ES5, vanilla，useAI)** — 任务渲染、添加 / 删除 / 恢复交互与事件处理
+* **localStorage** — 浏览器本地持久化，刷新后任务不丢失
 

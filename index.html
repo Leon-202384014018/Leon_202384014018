@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>To-Do · Today</title>
-<meta name="description" content="A simple to-do list page: add tasks and set priority.">
+<meta name="description" content="A simple to-do list page: add, delete and restore tasks via the front circle.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232F3E36'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23F4F1EA'/%3E%3C/svg%3E">
 <style>
   :root{
@@ -65,18 +65,23 @@
   .task.high{border-left-color:var(--high);}
   .task.medium{border-left-color:var(--medium);}
   .task.low{border-left-color:var(--low);}
+  .task.deleted{border-left-color:var(--line);opacity:.72;}
 
+  /* 前面的圆圈：点它删除 / 恢复 */
   .check{
-    width:20px;height:20px;border-radius:50%;flex:none;
+    width:22px;height:22px;border-radius:50%;flex:none;
     border:1.5px solid var(--ink);
     display:grid;place-items:center;
+    background:none;padding:0;cursor:pointer;
   }
-  .task.done .check{background:var(--ink);border-color:var(--ink);}
-  .check svg{width:10px;height:10px;}
+  .check:hover{border-color:#C26A60;}
+  .task.deleted .check{background:var(--ink);border-color:var(--ink);}
+  .check svg{width:11px;height:11px;}
 
   .task-body{min-width:0;flex:1;}
   .task-name{margin:0;font-size:15px;}
-  .task.done .task-name{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px;}
+  .task.done .task-name,.task.deleted .task-name{color:var(--muted);}
+  .task.done .task-name{text-decoration:line-through;text-decoration-thickness:1px;}
   .task-meta{margin:2px 0 0;font-size:12px;color:var(--muted);}
 
   .foot{margin-top:28px;text-align:center;font-size:12.5px;color:var(--muted);}
@@ -90,7 +95,7 @@
   </div>
 
   <h1>Today</h1>
-  <p class="sub">Add a task and choose its priority.</p>
+  <p class="sub">Click the circle in front of a task to delete it; click again in Trash to restore.</p>
 
   <form class="add" id="add-form">
     <input id="task-input" type="text" placeholder="Add a new task…" autocomplete="off">
@@ -108,15 +113,16 @@
 </div>
 
 <script>
-  // 示例任务；用户新增的任务存 localStorage，刷新不丢
+// ========== 交互功能代码开始 ==========
+
   var DEFAULT_TASKS = [
-    { group:"Morning · 上午",   name:"Finish the capstone project README", time:"09:00", priority:"high",   done:false },
-    { group:"Afternoon · 下午", name:"Review HTML and CSS class notes",    time:"15:00", priority:"low",    done:false },
-    { group:"Afternoon · 下午", name:"Write the class 10 scope note",      time:"18:00", priority:"high",   done:false },
-    { group:"Afternoon · 下午", name:"Upload the static page to GitHub",   time:"20:00", priority:"medium", done:false },
-    { group:"Done · 已完成",    name:"Answer the four project questions",  time:"10:00", priority:"low",    done:true  }
+    { group:"Morning · 上午",   name:"Finish the capstone project README", time:"09:00", priority:"high",   done:false, deleted:false },
+    { group:"Afternoon · 下午", name:"Review HTML and CSS class notes",    time:"15:00", priority:"low",    done:false, deleted:false },
+    { group:"Afternoon · 下午", name:"Write the class 10 scope note",      time:"18:00", priority:"high",   done:false, deleted:false },
+    { group:"Afternoon · 下午", name:"Upload the static page to GitHub",   time:"20:00", priority:"medium", done:false, deleted:false },
+    { group:"Done · 已完成",    name:"Answer the four project questions",  time:"10:00", priority:"low",    done:true,  deleted:false }
   ];
-  var STORAGE_KEY = "todo-leon-202384014018";
+  var STORAGE_KEY = "todo-leon-202384014018-v4";
 
   var tasks;
   try {
@@ -124,10 +130,6 @@
     tasks = Array.isArray(saved) && saved.length ? saved : DEFAULT_TASKS.slice();
   } catch (e) { tasks = DEFAULT_TASKS.slice(); }
 
-  var listEl = document.getElementById("list");
-  var formEl = document.getElementById("add-form");
-  var inputEl = document.getElementById("task-input");
-  var selectEl = document.getElementById("task-priority");
   var PRIORITY_LABEL = { high:"High", medium:"Medium", low:"Low" };
 
   function save(){
@@ -138,11 +140,16 @@
     return '<svg viewBox="0 0 12 12" fill="none" stroke="#F4F1EA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.2 2.2 4.5-4.6"></path></svg>';
   }
 
+  // 渲染：未删除按分组显示；已删除集中放到 Trash 分组，圆圈点击可恢复
   function render(){
+    var listEl = document.getElementById("list");
     listEl.innerHTML = "";
     var lastGroup = null;
 
-    tasks.forEach(function(t){
+    for (var i = 0; i < tasks.length; i++) {
+      var t = tasks[i];
+      if (t.deleted) continue;
+
       if (t.group !== lastGroup) {
         var label = document.createElement("p");
         label.className = "group-label";
@@ -154,8 +161,12 @@
       var card = document.createElement("div");
       card.className = "task " + t.priority + (t.done ? " done" : "");
 
-      var check = document.createElement("span");
+      // 前面的圆圈：点击删除
+      var check = document.createElement("button");
+      check.type = "button";
       check.className = "check";
+      check.title = "delete task";
+      check.setAttribute("onclick", "deleteTask(" + i + ")");
       if (t.done) check.innerHTML = checkSvg();
 
       var body = document.createElement("div");
@@ -168,24 +179,73 @@
       card.appendChild(check);
       card.appendChild(body);
       listEl.appendChild(card);
-    });
+    }
+
+    // Trash 分组：已删除任务，点圆圈恢复
+    var deletedTasks = tasks.filter(function(t){ return t.deleted; });
+    if (deletedTasks.length > 0) {
+      var trashLabel = document.createElement("p");
+      trashLabel.className = "group-label";
+      trashLabel.textContent = "Trash · 已删除";
+      listEl.appendChild(trashLabel);
+
+      deletedTasks.forEach(function(t){
+        var realIndex = tasks.indexOf(t);
+        var card = document.createElement("div");
+        card.className = "task deleted";
+
+        var check = document.createElement("button");
+        check.type = "button";
+        check.className = "check";
+        check.title = "restore task";
+        check.innerHTML = checkSvg();
+        check.setAttribute("onclick", "restoreTask(" + realIndex + ")");
+
+        var body = document.createElement("div");
+        body.className = "task-body";
+        body.innerHTML = '<p class="task-name"></p><p class="task-meta"></p>';
+        body.querySelector(".task-name").textContent = t.name;
+        body.querySelector(".task-meta").textContent = PRIORITY_LABEL[t.priority] + " priority";
+
+        card.appendChild(check);
+        card.appendChild(body);
+        listEl.appendChild(card);
+      });
+    }
   }
 
-  formEl.addEventListener("submit", function(e){
+  // 交互 1：添加任务
+  document.getElementById("add-form").addEventListener("submit", function(e){
     e.preventDefault();
+    var inputEl = document.getElementById("task-input");
+    var selectEl = document.getElementById("task-priority");
     var name = inputEl.value.trim();
     if (!name) return;
-    tasks.unshift({
+    tasks.push({
       group:"Today · 今天",
       name:name,
       time:"",
       priority:selectEl.value,
-      done:false
+      done:false,
+      deleted:false
     });
     inputEl.value = "";
     save(); render();
   });
 
+  // 交互 2：点圆圈删除（标记 deleted，移入 Trash）
+  function deleteTask(index){
+    tasks[index].deleted = true;
+    save(); render();
+  }
+
+  // 交互 3：在 Trash 点圆圈恢复
+  function restoreTask(index){
+    tasks[index].deleted = false;
+    save(); render();
+  }
+
+  // 页面当天日期
   var now = new Date();
   var days = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
   var months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -193,6 +253,8 @@
     days[now.getDay()] + ", " + months[now.getMonth()] + " " + now.getDate();
 
   render();
+
+// ========== 交互功能代码结束 ==========
 </script>
 </body>
 </html>
